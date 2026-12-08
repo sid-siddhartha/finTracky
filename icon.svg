@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#171b26"/>
+      <stop offset="1" stop-color="#0a0b10"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="32%" cy="22%" r="58%">
+      <stop offset="0" stop-color="#f0c040" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#f0c040" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bezel" x1="106" y1="106" x2="406" y2="406" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe39a"/>
+      <stop offset="1" stop-color="#9c6c0e"/>
+    </linearGradient>
+    <linearGradient id="coin" x1="190" y1="130" x2="340" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffeebb"/>
+      <stop offset="0.5" stop-color="#f0c040"/>
+      <stop offset="1" stop-color="#c8921c"/>
+    </linearGradient>
+    <linearGradient id="trend" x1="176" y1="324" x2="340" y2="178" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6ee7c4"/>
+      <stop offset="1" stop-color="#0fae7c"/>
+    </linearGradient>
+    <filter id="dotGlow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="9" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- backdrop -->
+  <rect width="512" height="512" rx="118" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="118" fill="url(#glow)"/>
+
+  <!-- coin bezel -->
+  <circle cx="256" cy="256" r="152" fill="none" stroke="url(#bezel)" stroke-width="5" opacity="0.55"/>
+
+  <!-- coin body -->
+  <circle cx="256" cy="256" r="142" fill="url(#coin)"/>
+  <circle cx="256" cy="256" r="142" fill="none" stroke="#7a5710" stroke-width="2.5" opacity="0.30"/>
+  <circle cx="256" cy="256" r="123" fill="none" stroke="#fff7df" stroke-width="2" opacity="0.30"/>
+
+  <!-- ascending trend line -->
+  <path d="M176,324 C 232,300 230,210 340,178" fill="none" stroke="url(#trend)" stroke-width="24" stroke-linecap="round"/>
+
+  <!-- tracking point -->
+  <circle cx="340" cy="178" r="21" fill="#fffdf6" filter="url(#dotGlow)"/>
+  <circle cx="340" cy="178" r="13" fill="#0fae7c"/>
+</svg>

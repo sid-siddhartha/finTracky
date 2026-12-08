@@ -1,0 +1,1839 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="X-Content-Type-Options" content="nosniff">
+  <meta http-equiv="Referrer-Policy" content="no-referrer">
+  <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()">
+<meta name="theme-color" content="#f0c040">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FinTracky">
+<meta name="description" content="Personal Finance Tracker — secure, offline, private">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>FinTracky — Personal Finance Tracker</title>
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="stylesheet" href="vendor/bootstrap-icons/bootstrap-icons.min.css">
+<link rel="stylesheet" href="css/styles.css">
+<script src="vendor/jszip/jszip.min.js" defer></script>
+<script src="vendor/xlsx/xlsx.full.min.js" defer></script>
+<script src="vendor/pdfjs/pdf.min.js" defer></script>
+</head>
+<body>
+
+<!-- Login load bar — shows real progress while unlocking & initializing -->
+<div id="appLoadBar"><div id="appLoadBarFill"></div></div>
+
+
+<!-- ══ WELCOME SCREEN (first-time only) ══ -->
+<div id="welcomeScreen" style="display:none">
+  <div class="welcome-logo">Fin<span>Tracky</span></div>
+  <div class="welcome-icon">
+    <img src="icon.svg" alt="FinTracky" style="width:90px;height:90px;border-radius:22px;box-shadow:0 8px 32px rgba(240,192,64,.25)">
+  </div>
+  <h2 class="welcome-headline">Your money, your privacy.</h2>
+  <p class="welcome-sub">FinTracky is a personal finance tracker that lives entirely on your device — encrypted, offline, and yours alone. No accounts, no cloud, no compromise.</p>
+  <div class="welcome-features">
+    <div class="welcome-feat"><i class="bi bi-lock-fill" style="color:var(--accent)"></i> AES-encrypted on device</div>
+    <div class="welcome-feat"><i class="bi bi-wifi-off" style="color:var(--blue)"></i> Works fully offline</div>
+    <div class="welcome-feat"><i class="bi bi-eye-slash-fill" style="color:var(--green)"></i> Zero data sent to servers</div>
+    <div class="welcome-feat"><i class="bi bi-graph-up-arrow" style="color:var(--purple)"></i> Track spending, budgets, goals &amp; splits</div>
+  </div>
+  <button class="btn btn-inc welcome-cta" onclick="showSetupFromWelcome()">
+    <i class="bi bi-shield-check"></i> Get Started — Set Your PIN
+  </button>
+  <p style="font-size:10px;color:var(--muted);margin-top:14px">Your PIN encrypts all data. Keep it safe — there is no password recovery.</p>
+</div>
+
+<!-- Update banner -->
+
+
+
+<!-- ══════════════════════════════════════════════════
+     LOCK SCREEN
+══════════════════════════════════════════════════ -->
+<div id="lockScreen">
+  <!-- PWA exit hint — only shown in standalone mode -->
+  <div id="lockPwaBar" style="display:none;position:absolute;top:16px;right:16px">
+    <button onclick="window.close()"
+            style="background:rgba(255,255,255,.06);border:1px solid var(--border);border-radius:8px;color:var(--muted);padding:6px 12px;font-size:11px;cursor:pointer">
+      <i class="bi bi-x-lg"></i> Close App
+    </button>
+  </div>
+  <div class="lock-logo">Fin<span>Tracky</span></div>
+  <p class="lock-sub" id="lockSub">Enter your PIN (4–8 digits) and press ↵</p>
+  <div class="pin-display-row">
+    <div class="pin-display" id="pinDisplay">
+      <div class="pin-dot" id="pd0"></div>
+      <div class="pin-dot" id="pd1"></div>
+      <div class="pin-dot" id="pd2"></div>
+      <div class="pin-dot" id="pd3"></div>
+    </div>
+    <button class="pin-eye-btn" id="pinEyeBtn" onclick="togglePinVisibility()" title="Show PIN" type="button">
+      <i class="bi bi-eye-fill"></i>
+    </button>
+    <button class="pin-eye-btn" id="pinBackBtnTop" onclick="pinBack()" title="Backspace" type="button" style="display:none">
+      <i class="bi bi-backspace"></i>
+    </button>
+  </div>
+  <div class="pin-keypad">
+    <button class="pin-key" onclick="pinKey('1')">1</button>
+    <button class="pin-key" onclick="pinKey('2')">2</button>
+    <button class="pin-key" onclick="pinKey('3')">3</button>
+    <button class="pin-key" onclick="pinKey('4')">4</button>
+    <button class="pin-key" onclick="pinKey('5')">5</button>
+    <button class="pin-key" onclick="pinKey('6')">6</button>
+    <button class="pin-key" onclick="pinKey('7')">7</button>
+    <button class="pin-key" onclick="pinKey('8')">8</button>
+    <button class="pin-key" onclick="pinKey('9')">9</button>
+    <div id="pinKeypadRow4" style="display:contents">
+      <button class="pin-key del" onclick="pinBack()"><i class="bi bi-backspace"></i></button>
+      <button class="pin-key" onclick="pinKey('0')">0</button>
+      <button class="pin-key confirm" onclick="if(STATE.pinBuf.length>=4)attemptUnlock(STATE.pinBuf)">&#x21B5;</button>
+    </div>
+  </div>
+  <div class="lock-links">
+    <span class="lock-link" id="chgPinLink" onclick="showSetup('change')" style="display:none">Change PIN</span>
+    <span class="lock-link" onclick="showRecovery()">Forgot PIN?</span>
+  </div>
+  <p class="lock-hint" id="lockHint"></p>
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     SETUP MODAL
+══════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="setupModal">
+  <div class="modal-box">
+    <div class="modal-title" id="setupTitle">Welcome to FinTracky</div>
+    <p class="modal-sub" id="setupSub">Set your name and a PIN to protect your data.</p>
+    <div id="nameWrap">
+      <label>Your Name</label>
+      <input type="text" id="setupName" placeholder="e.g. Rahul" autocomplete="given-name" style="margin-bottom:10px"
+             onkeydown="if(event.key==='Enter'){document.getElementById('setupBankName').focus();}">
+      <label>Bank / Account Name <span style="color:var(--muted);font-weight:400;font-size:11px">(optional)</span></label>
+      <input type="text" id="setupBankName" placeholder="e.g. HDFC, Personal, Wallet" autocomplete="off" style="margin-bottom:10px"
+             onkeydown="if(event.key==='Enter'){document.getElementById('newPin').focus();}">
+    </div>
+    <label>Set PIN <span style="color:var(--muted);font-weight:400;font-size:11px">(4–8 digits)</span></label>
+    <input type="password" id="newPin" maxlength="8" placeholder="Enter PIN"
+           inputmode="numeric" autocomplete="new-password" style="margin-bottom:10px"
+           oninput="clampPin(this)"
+           onkeydown="if(event.key==='Enter'){document.getElementById('confirmPin').focus();}">
+    <label>Confirm PIN</label>
+    <input type="password" id="confirmPin" maxlength="8" placeholder="Repeat your PIN"
+           inputmode="numeric" autocomplete="new-password" style="margin-bottom:10px"
+           oninput="clampPin(this)"
+           onkeydown="if(event.key==='Enter'){savePin();}">
+    <!-- Hidden phrase fields kept for JS compatibility -->
+    <div id="phraseWrap" style="display:none">
+      <div id="phraseDisplay" style="display:none"></div>
+      <input type="text" id="phraseInput" value="fintrackysecure" style="display:none">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-inc" onclick="savePin()" style="flex:1">
+        <i class="bi bi-shield-check"></i> Save PIN
+      </button>
+      <button class="btn btn-muted" id="setupCancelBtn" onclick="closeSetup()" style="flex:1">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     RECOVERY MODAL
+══════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="recoveryModal">
+  <div class="modal-box">
+    <div class="modal-title">Forgot PIN?</div>
+    <p class="modal-sub">
+      Since no recovery phrase is stored, you can reset your PIN — this will <b>wipe all data</b>.<br>
+      If you remember your PIN, close this and enter it.
+    </p>
+    <div class="modal-actions" style="flex-direction:column;gap:8px">
+      <button class="btn btn-danger" onclick="closeRecovery();showSetup('reset')" style="flex:1">
+        <i class="bi bi-trash3-fill"></i> Reset PIN &amp; Wipe Data
+      </button>
+      <button class="btn btn-muted" onclick="closeRecovery()" style="flex:1">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PAY CREDIT CARD BILL MODAL ══ -->
+<div class="modal-overlay" id="payCcModal">
+  <div class="modal-box">
+    <div class="modal-title"><i class="bi bi-credit-card-2-front-fill"></i> Pay <span id="payCcCardName"></span></div>
+    <p class="modal-sub">Outstanding: <b id="payCcOutstanding"></b></p>
+    <label>Amount to pay (<span class="csym">₹</span>)</label>
+    <input type="number" id="payCcAmount" step="0.01" style="margin-bottom:12px">
+    <label>Pay from</label>
+    <select id="payCcVia" style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:13px;margin-bottom:4px">
+      <option value="online">Online (bank/UPI)</option>
+      <option value="cash">Cash</option>
+    </select>
+    <div class="modal-actions">
+      <button class="btn btn-inc" onclick="confirmPayCreditCard()" style="flex:1"><i class="bi bi-check-circle"></i> Pay</button>
+      <button class="btn btn-muted" onclick="closePayCreditCardModal()" style="flex:1">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     CURRENCY MODAL
+══════════════════════════════════════════════════ -->
+<!-- ══ OPENING BALANCE MODAL ══ -->
+<div class="modal-overlay" id="obModal">
+  <div class="modal-box">
+    <div class="modal-title" id="obModalTitle">Opening Balance</div>
+    <p class="modal-sub">
+      Enter how much money you have right now — split into <b>Online</b> (bank, UPI, wallet)
+      and <b>Cash in hand</b>. From this point, every expense or income you log will
+      automatically update the right pot based on the payment mode you choose.
+      Cash payments reduce Cash Left. UPI/Card/Bank reduce Online Left.
+    </p>
+    <div class="form-row">
+      <div class="form-group">
+        <label><i class="bi bi-bank2" style="font-size:10px"></i> Online Balance (<span class="csym">₹</span>)</label>
+        <input type="number" id="obOnline" placeholder="e.g. 25000 or -5000" step="0.01"
+               onkeydown="if(event.key==='Enter'){document.getElementById('obCash').focus();}">
+      </div>
+      <div class="form-group">
+        <label><i class="bi bi-cash-stack" style="font-size:10px"></i> Cash in Hand (<span class="csym">₹</span>)</label>
+        <input type="number" id="obCash" placeholder="e.g. 3000" step="0.01"
+               onkeydown="if(event.key==='Enter'){document.getElementById('obDate').focus();}">
+      </div>
+    </div>
+    <label>As of Date</label>
+    <input type="date" id="obDate" readonly onclick="openDatePicker('obDate')" style="margin-bottom:10px;cursor:pointer">
+    <label>Note <span style="color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
+    <input type="text" id="obNote" placeholder="e.g. Bank + wallet + wallet on Jan 1"
+           style="margin-bottom:10px"
+           onkeydown="if(event.key==='Enter'){saveOpeningBalanceEntry();}">
+    <div class="modal-actions">
+      <button class="btn btn-inc" onclick="saveOpeningBalanceEntry()" style="flex:1">
+        <i class="bi bi-bank2"></i> Save Opening Balance
+      </button>
+      <button class="btn btn-muted" onclick="closeObModal()" style="flex:1">Cancel</button>
+    </div>
+    <button class="btn btn-danger" style="margin-top:8px;font-size:11px;padding:8px"
+            onclick="clearOpeningBalance()">
+      <i class="bi bi-x-circle"></i> Clear Opening Balance
+    </button>
+  </div>
+</div>
+
+<!-- ══ RECONCILE BALANCE ══ -->
+<div class="modal-overlay" id="reconcileModal">
+  <div class="modal-box">
+    <div class="modal-title"><i class="bi bi-sliders2"></i> Reconcile Balance</div>
+    <p class="modal-sub">
+      Forgot to log something and your actual cash/online doesn't match what's tracked here?
+      Enter what you <b>actually have right now</b> — FinTracky will log the difference as a single
+      <b>Balance Adjustment</b> entry, so it stays out of your normal spending categories.
+    </p>
+    <div class="form-row">
+      <div class="form-group">
+        <label><i class="bi bi-bank2" style="font-size:10px"></i> Actual Online (<span class="csym">₹</span>)</label>
+        <input type="number" id="reconOnline" step="0.01" oninput="updateReconcilePreview()"
+               onkeydown="if(event.key==='Enter'){document.getElementById('reconCash').focus();}">
+      </div>
+      <div class="form-group">
+        <label><i class="bi bi-cash-stack" style="font-size:10px"></i> Actual Cash (<span class="csym">₹</span>)</label>
+        <input type="number" id="reconCash" step="0.01" oninput="updateReconcilePreview()"
+               onkeydown="if(event.key==='Enter'){document.getElementById('reconNote').focus();}">
+      </div>
+    </div>
+    <div id="reconcilePreview"></div>
+    <label style="margin-top:10px;display:block">Note <span style="color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
+    <input type="text" id="reconNote" placeholder="e.g. Forgot to log lunch"
+           style="margin-bottom:10px" onkeydown="if(event.key==='Enter'){confirmReconcile();}">
+    <div class="modal-actions">
+      <button class="btn btn-inc" id="reconConfirmBtn" onclick="confirmReconcile()" style="flex:1" disabled>
+        <i class="bi bi-check-circle"></i> Nothing to Adjust
+      </button>
+      <button class="btn btn-muted" onclick="closeReconcileModal()" style="flex:1">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ OPENING BALANCE PROMPT (shown on first login, and again for every new account added) ══ -->
+<div class="modal-overlay" id="obPromptModal">
+  <div class="modal-box" style="text-align:center">
+    <div style="font-size:36px;margin-bottom:10px">🏦</div>
+    <div class="modal-title" style="text-align:center" id="obPromptTitle">Welcome to FinTracky!</div>
+    <p class="modal-sub" style="text-align:center" id="obPromptText">
+      Before you start tracking, set your <b>opening balance</b> — how much money you currently have online (bank/UPI) and as cash. This lets FinTracky show you exactly how much you have left in each pot as you spend.
+    </p>
+    <div class="modal-actions">
+      <button class="btn btn-inc" onclick="obPromptSetNow()" style="flex:1"><i class="bi bi-bank2"></i> Set Opening Balance</button>
+      <button class="btn btn-muted" onclick="closeObPrompt()" style="flex:1">Skip for Now</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ ENCRYPTED BACKUP PHRASE MODAL ══ -->
+
+
+<!-- ══ PIN REVEAL MODAL ══ -->
+<div class="modal-overlay" id="pinRevealModal">
+  <div class="modal-box" style="max-width:320px">
+    <div class="modal-title">Confirm PIN to Reveal</div>
+    <p class="modal-sub">Enter your PIN to show all pot amounts.</p>
+    <label>PIN</label>
+    <input type="password" id="pinRevealInput" maxlength="8" placeholder="Enter your PIN"
+           inputmode="numeric" autocomplete="off" style="margin-bottom:8px;font-family:'DM Mono',monospace;letter-spacing:4px;font-size:18px;text-align:center"
+           onkeydown="if(event.key==='Enter')confirmPinReveal();"
+           oninput="this.value=this.value.replace(/\D/g,'')">
+    <p id="pinRevealHint" style="font-size:11px;color:var(--red);min-height:16px;margin-bottom:8px"></p>
+    <div class="modal-actions">
+      <button class="btn btn-inc" onclick="confirmPinReveal()" style="flex:1">
+        <i class="bi bi-eye-fill"></i> Reveal
+      </button>
+      <button class="btn btn-muted" onclick="closePinRevealModal()" style="flex:1">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ APP WRAPPER ══ -->
+<div class="app-wrap" id="appWrap" style="display:none">
+
+  <!-- Header -->
+  <header class="app-header">
+    <div class="app-header-brand">
+      <div class="logo-mark"><i class="bi bi-graph-up-arrow"></i></div>
+      <div class="app-header-text">
+        <div class="logo-line">Fin<span>Tracky</span></div>
+        <div class="app-header-meta">
+          <p id="headerDate"></p>
+          <p id="headerUserName"></p>
+        </div>
+      </div>
+    </div>
+    <div class="header-btns">
+      <button class="icon-btn" onclick="lockApp()" title="Lock app">
+        <i class="bi bi-lock-fill"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Desktop two-column layout: sidebar (balance) + main content -->
+  <div class="desktop-layout">
+
+    <!-- LEFT SIDEBAR — Balance pots (desktop only; mobile uses Balance tab) -->
+    <div class="balance-sidebar">
+
+      <!-- Header with universal eye toggle -->
+      <div class="pots-header">
+        <span class="pots-label">Your Pots</span>
+        <div style="display:flex;gap:8px">
+          <button class="pot-master-btn" onclick="openReconcileModal()" title="Reconcile — fix drift between tracked and actual balance">
+            <i class="bi bi-sliders2"></i>
+            <span>Reconcile</span>
+          </button>
+          <button id="masterToggleBtn" class="pot-master-btn" onclick="masterToggleWithPin()" title="Hide all amounts">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span id="masterToggleLabel">HIDE ALL</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- HERO: Net Left -->
+      <div class="hero-pot" onclick="openObModal()" title="Tap to set opening balance">
+        <div class="hero-pot-glow"></div>
+        <div class="bal-label"><i class="bi bi-wallet2"></i> Net Left</div>
+        <div class="hero-pot-amount bal-amount" id="balNet" data-hidden="0">—</div>
+        <div id="obBadge" style="display:none;font-size:8px;color:var(--muted);margin-top:5px;font-family:'DM Mono',monospace;line-height:1.5"></div>
+        <div class="hero-pot-sub">TAP TO SET OPENING BALANCE</div>
+      </div>
+
+      <!-- STRIP: secondary pots -->
+      <div class="pot-strip">
+        <div class="pot-chip" data-accent="blue" onclick="openObModal()">
+          <div class="pot-chip-icon"><i class="bi bi-bank2"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Online Left</span>
+            <span class="pot-chip-amount bal-amount" id="balOnline" data-hidden="0">—</span>
+            <span class="pot-chip-sub">UPI · CARD · BANK</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="orange" onclick="openObModal()">
+          <div class="pot-chip-icon"><i class="bi bi-cash-stack"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Cash Left</span>
+            <span class="pot-chip-amount bal-amount" id="balCash" data-hidden="0">—</span>
+            <span class="pot-chip-sub">CASH PAYMENTS</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="green">
+          <div class="pot-chip-icon"><i class="bi bi-arrow-down-circle"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Income</span>
+            <span class="pot-chip-amount bal-amount" id="balCredit" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="red">
+          <div class="pot-chip-icon"><i class="bi bi-arrow-up-circle"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Spent</span>
+            <span class="pot-chip-amount bal-amount" id="balDebit" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="teal">
+          <div class="pot-chip-icon"><i class="bi bi-people"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Reimbursed</span>
+            <span class="pot-chip-amount bal-amount" id="balReim" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="purple">
+          <div class="pot-chip-icon"><i class="bi bi-calendar3"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Daily Avg</span>
+            <span class="pot-chip-amount bal-amount" id="balAvg" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="orange" onclick="openCommittedDialog()" title="Tap for breakdown">
+          <div class="pot-chip-icon"><i class="bi bi-lock"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Committed</span>
+            <span class="pot-chip-amount bal-amount" id="balCommit" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="blue" onclick="openSpendableDialog()" title="Tap for breakdown">
+          <div class="pot-chip-icon"><i class="bi bi-wallet2"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Spendable</span>
+            <span class="pot-chip-amount bal-amount" id="balSpend" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="purple" onclick="openDailyDialog()" title="Tap for breakdown">
+          <div class="pot-chip-icon"><i class="bi bi-speedometer2"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Daily Limit</span>
+            <span class="pot-chip-amount bal-amount" id="balDaily" data-hidden="0">—</span>
+          </div>
+        </div>
+      </div><!-- /pot-strip -->
+
+      <!-- Per-account balance strip -->
+      <div class="accounts-block">
+        <div class="accounts-block-label">Accounts</div>
+        <div id="accountBalanceList"></div>
+      </div>
+
+      <div id="dueWrapSidebar" class="due-sidebar-only"></div>
+    </div>
+
+    <!-- RIGHT / MAIN CONTENT -->
+    <div class="main-content">
+
+      <!-- Due Alerts on mobile only -->
+      <div id="dueWrap" class="due-mobile-only"></div>
+
+      <!-- Hidden security tab button -->
+  <button class="tab-btn" id="tabSecurity" style="display:none" onclick="switchTab('security',this)">
+    <i class="bi bi-shield-fill"></i>
+  </button>
+
+  <!-- ════════════ BALANCE TAB (center) ════════════ -->
+  <div class="tab-panel" id="balanceTab">
+    <!-- Balance pots moved here for mobile -->
+    <div class="card">
+      <div class="pots-header" style="margin-bottom:12px">
+        <span class="pots-label" style="text-transform:none;font-size:13px;font-weight:700;color:var(--text);letter-spacing:0"><i class="bi bi-wallet2" style="color:var(--accent);margin-right:5px"></i>Your Balance</span>
+        <div style="display:flex;gap:8px">
+          <button class="pot-master-btn" onclick="openReconcileModal()" title="Reconcile — fix drift between tracked and actual balance">
+            <i class="bi bi-sliders2"></i>
+          </button>
+          <button id="masterToggleBtnMobile" class="pot-master-btn" onclick="masterToggleWithPin()" title="Hide all amounts">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span id="masterToggleLabelMobile">HIDE ALL</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="hero-pot" onclick="openObModal()">
+        <div class="hero-pot-glow"></div>
+        <div class="bal-label"><i class="bi bi-wallet2"></i> Net Left</div>
+        <div class="hero-pot-amount bal-amount" id="balNetB" data-hidden="0">—</div>
+        <div id="obBadgeB" style="display:none;font-size:8px;color:var(--muted);margin-top:5px;font-family:'DM Mono',monospace"></div>
+      </div>
+
+      <div class="pot-strip">
+        <div class="pot-chip" data-accent="blue" onclick="openObModal()">
+          <div class="pot-chip-icon"><i class="bi bi-bank2"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Online</span>
+            <span class="pot-chip-amount bal-amount" id="balOnlineB" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="orange" onclick="openObModal()">
+          <div class="pot-chip-icon"><i class="bi bi-cash-stack"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Cash</span>
+            <span class="pot-chip-amount bal-amount" id="balCashB" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="green">
+          <div class="pot-chip-icon"><i class="bi bi-arrow-down-circle"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Income</span>
+            <span class="pot-chip-amount bal-amount" id="balCreditB" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="red">
+          <div class="pot-chip-icon"><i class="bi bi-arrow-up-circle"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Spent</span>
+            <span class="pot-chip-amount bal-amount" id="balDebitB" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="teal">
+          <div class="pot-chip-icon"><i class="bi bi-people"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Reimb.</span>
+            <span class="pot-chip-amount bal-amount" id="balReimB" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="purple">
+          <div class="pot-chip-icon"><i class="bi bi-calendar3"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Daily Avg</span>
+            <span class="pot-chip-amount bal-amount" id="balAvgB" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="orange" onclick="openCommittedDialog()" title="Tap for breakdown">
+          <div class="pot-chip-icon"><i class="bi bi-lock"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Committed</span>
+            <span class="pot-chip-amount bal-amount" id="balCommitB" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="blue" onclick="openSpendableDialog()" title="Tap for breakdown">
+          <div class="pot-chip-icon"><i class="bi bi-wallet2"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Spendable</span>
+            <span class="pot-chip-amount bal-amount" id="balSpendB" data-hidden="0">—</span>
+          </div>
+        </div>
+        <div class="pot-chip" data-accent="purple" onclick="openDailyDialog()" title="Tap for breakdown">
+          <div class="pot-chip-icon"><i class="bi bi-speedometer2"></i></div>
+          <div class="pot-chip-info">
+            <span class="pot-chip-label">Daily Limit</span>
+            <span class="pot-chip-amount bal-amount" id="balDailyB" data-hidden="0">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="accounts-block">
+        <div class="accounts-block-label">Accounts</div>
+        <div id="accountBalanceListB"></div>
+      </div>
+    </div>
+
+    <!-- Credit Cards -->
+    <div id="creditCardsPanel"></div>
+
+    <!-- Net Worth in Balance tab -->
+    <div class="card nw-panel" id="netWorthPanel">
+      <div style="text-align:center;color:var(--muted);font-size:12px;padding:16px 0">Loading net worth…</div>
+    </div>
+  </div>
+
+  <!-- ════════════ ENTRIES TAB ════════════ -->
+  <div class="tab-panel active" id="entriesTab">
+    <div class="card input-area">
+      <div class="card-title"><i class="bi bi-pencil-square"></i> New Entry</div>
+
+      <div class="edit-banner" id="editBanner">
+        <i class="bi bi-pencil-fill"></i><span>Editing record</span>
+        <button onclick="cancelEdit()">Cancel</button>
+      </div>
+
+      <!-- Entry Type Toggle -->
+      <div class="ett" id="ettRow">
+        <button class="ett-btn exp-on" id="ettExp" onclick="setType('expense')">
+          <i class="bi bi-dash-circle"></i> Expense
+        </button>
+        <button class="ett-btn" id="ettInc" onclick="setType('income')">
+          <i class="bi bi-plus-circle"></i> Income
+        </button>
+        <button class="ett-btn" id="ettGrp" onclick="setType('group')">
+          <i class="bi bi-people-fill"></i> Group Split
+        </button>
+      </div>
+
+      <!-- Amount — hero input -->
+      <div class="amount-hero">
+        <label class="amount-hero-label">Amount</label>
+        <div class="amount-hero-field">
+          <span class="amount-hero-sym csym">₹</span>
+          <input type="number" id="amount" placeholder="0.00" min="0" step="0.01" oninput="onAmt()">
+        </div>
+      </div>
+
+      <!-- Date (compact, secondary) -->
+      <div class="form-group form-group-compact">
+        <label>Date</label>
+        <input type="date" id="entryDate" value="" readonly onclick="openDatePicker('entryDate')" style="cursor:pointer">
+      </div>
+
+      <!-- Quick Amounts -->
+      <div class="form-group">
+        <label>Quick Amounts</label>
+        <div class="quick-amts">
+          <span class="q-chip" onclick="setAmt(50)">50</span>
+          <span class="q-chip" onclick="setAmt(100)">100</span>
+          <span class="q-chip" onclick="setAmt(200)">200</span>
+          <span class="q-chip" onclick="setAmt(500)">500</span>
+          <span class="q-chip" onclick="setAmt(1000)">1K</span>
+          <span class="q-chip" onclick="setAmt(2000)">2K</span>
+          <span class="q-chip" onclick="setAmt(5000)">5K</span>
+        </div>
+      </div>
+
+      <!-- Payee / Payer -->
+      <div id="merchantWrap" class="form-group" style="display:none">
+        <label id="payeeLabel">Paid To</label>
+        <div class="ac-wrap">
+          <i class="bi bi-shop ac-icon" id="payeeIcon"></i>
+          <input type="text" id="merchant"
+                 placeholder="e.g. Swiggy, Reliance Fresh…"
+                 autocomplete="off" oninput="onMerchant()">
+          <div class="ac-drop" id="acDrop"></div>
+        </div>
+      </div>
+
+      <!-- Expense Category -->
+      <!-- ── EXPENSE CATEGORY PICKERS ── -->
+      <div id="secExpCat">
+        <div class="picker-pair">
+          <div>
+            <label>Category</label>
+            <button type="button" class="picker-btn" id="catPickerBtn" onclick="openPicker('cat')">
+              <span class="picker-val" id="catPickerVal">Select category…</span>
+              <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+          <div id="subCatPickerWrap" style="display:none">
+            <label>Sub-category</label>
+            <button type="button" class="picker-btn" id="subCatPickerBtn" onclick="openPicker('subCat')">
+              <span class="picker-val" id="subCatPickerVal">Select…</span>
+              <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="picker-pair" id="subCat2PickerWrap" style="display:none">
+          <div>
+            <label>Detail</label>
+            <button type="button" class="picker-btn" id="subCat2PickerBtn" onclick="openPicker('subCat2')">
+              <span class="picker-val" id="subCat2PickerVal">Select…</span>
+              <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="form-group" id="otherBox" style="display:none">
+          <label>Custom Category</label>
+          <input type="text" id="otherInput" placeholder="e.g. Pet Food, Festival…"
+                 oninput="document.getElementById('catPickerVal').textContent=this.value||'Other (custom)'">
+        </div>
+        <select id="category" style="display:none"></select>
+        <select id="subcategory" style="display:none"></select>
+        <select id="subcategory2" style="display:none"></select>
+      </div>
+
+      <!-- ── INCOME TYPE PICKERS ── -->
+      <div id="secIncCat" style="display:none">
+        <div class="picker-pair">
+          <div>
+            <label>Income Type</label>
+            <button type="button" class="picker-btn" id="incTypePickerBtn" onclick="openPicker('incType')">
+              <span class="picker-val" id="incTypePickerVal">Select type…</span>
+              <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+          <div id="incSubPickerWrap" style="display:none">
+            <label>Detail</label>
+            <button type="button" class="picker-btn" id="incSubPickerBtn" onclick="openPicker('incSub')">
+              <span class="picker-val" id="incSubPickerVal">Select…</span>
+              <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="form-group hidden-custom-box" id="incCustomBox" data-custom-box="inc">
+          <label>Custom Income Type</label>
+          <input type="text" id="incCustomInput" placeholder="e.g. Side Hustle, Winnings…"
+                 oninput="document.getElementById('incTypePickerVal').textContent=this.value||'Custom'">
+        </div>
+        <select id="incomeType" style="display:none"></select>
+        <select id="incomeSubCategory" style="display:none"></select>
+      </div>
+
+      <!-- Group Split -->
+      <div id="secGrp" style="display:none">
+        <div class="grp-sec">
+          <div class="grp-title"><i class="bi bi-people-fill"></i> Split With Friends</div>
+          <p class="grp-desc">
+            You paid the full amount above. Enter how many people to split with
+            and we'll divide it equally — you can adjust each share.
+          </p>
+
+          <!-- Quick count row -->
+          <div class="grp-count-row">
+            <span class="grp-count-label">Split with</span>
+            <div class="grp-stepper">
+              <button type="button" onclick="document.getElementById('splitCount').stepDown();generateSplitRows()">−</button>
+              <input type="number" id="splitCount" min="1" max="20" value="1" oninput="generateSplitRows()">
+              <button type="button" onclick="document.getElementById('splitCount').stepUp();generateSplitRows()">+</button>
+            </div>
+            <span class="grp-count-label">people</span>
+            <button class="grp-split-btn" onclick="generateSplitRows()">
+              <i class="bi bi-distribute-vertical"></i> Split
+            </button>
+          </div>
+
+          <div id="personRows"></div>
+          <button class="grp-add-btn" onclick="addPerson()">
+            <i class="bi bi-person-plus"></i> Add more
+          </button>
+          <div class="grp-sum" id="grpSum" style="display:none"></div>
+        </div>
+      </div>
+
+      <!-- ── PAYMENT MODE PICKERS ── -->
+      <div class="picker-pair">
+        <div>
+          <label>Payment Mode</label>
+          <button type="button" class="picker-btn" id="payPickerBtn" onclick="openPicker('pay')">
+            <span class="picker-val" id="payPickerVal">Select mode…</span>
+            <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div id="paySubPickerWrap" style="display:none">
+          <label>Via</label>
+          <button type="button" class="picker-btn" id="paySubPickerBtn" onclick="openPicker('paySub')">
+            <span class="picker-val" id="paySubPickerVal">Select…</span>
+            <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="form-group" id="creditCardBadgeWrap" style="display:none">
+        <label>Credit Card</label>
+        <button type="button" class="picker-btn" id="creditCardBadgeBtn" onclick="openCreditCardSelector()">
+          <span class="picker-val" id="creditCardBadgeVal">Select card…</span>
+          <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <p style="font-size:10px;color:var(--muted);margin-top:5px;line-height:1.5">
+          <i class="bi bi-info-circle"></i> Credit card spending won't reduce your Online/Cash balance until you pay the bill — it shows separately below.
+        </p>
+      </div>
+      <div class="form-group hidden-custom-box" id="payCustomBox" data-custom-box="pay">
+        <label>Custom Payment Method</label>
+        <input type="text" id="payCustomInput" placeholder="e.g. Gift Card, Crypto…"
+               oninput="document.getElementById('payPickerVal').textContent=this.value||'Custom'">
+      </div>
+      <select id="payment" style="display:none"></select>
+      <select id="paymentSub" style="display:none"></select>
+
+      <!-- Extras: Note / Tags / Receipt / Recurring — collapsed by default,
+           tap a chip to reveal just that section instead of showing all
+           four blocks at once -->
+      <div class="form-group">
+        <div class="extras-chip-row">
+          <button type="button" class="extras-chip" id="chipNote" onclick="toggleExtraSection('note')">
+            <i class="bi bi-sticky-fill"></i> Note<span class="extras-chip-dot" id="dotNote"></span>
+          </button>
+          <button type="button" class="extras-chip" id="chipTags" onclick="toggleExtraSection('tags')">
+            <i class="bi bi-tags-fill"></i> Tags<span class="extras-chip-dot" id="dotTags"></span>
+          </button>
+          <button type="button" class="extras-chip" id="chipReceipt" onclick="toggleExtraSection('receipt')">
+            <i class="bi bi-camera-fill"></i> Receipt<span class="extras-chip-dot" id="dotReceipt"></span>
+          </button>
+          <button type="button" class="extras-chip" id="chipRecurring" onclick="toggleExtraSection('recurring')">
+            <i class="bi bi-repeat"></i> Recurring<span class="extras-chip-dot" id="dotRecurring"></span>
+          </button>
+        </div>
+
+        <!-- Note -->
+        <div class="extras-panel" id="panelNote" style="display:none">
+          <label>Note
+            <span style="color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0">
+              (optional — paste UPI ref, longer description…)
+            </span>
+          </label>
+          <textarea id="note" rows="2" maxlength="120" oninput="onNote();syncExtrasDots()"
+                    placeholder="Short note, UPI reference number, or any detail…"
+                    style="resize:vertical;min-height:42px;font-family:'Outfit',sans-serif;font-size:13px;width:100%;padding:10px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);transition:border-color .2s,box-shadow .2s;"></textarea>
+          <span id="noteCount" style="font-size:9px;color:var(--muted);float:right;margin-top:2px">0/120</span>
+        </div>
+
+        <!-- Free-form Tags -->
+        <div class="extras-panel" id="panelTags" style="display:none">
+          <label>Tags
+            <span style="color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0">
+              (optional — comma-separated, e.g. "Goa trip, tax-deductible")
+            </span>
+          </label>
+          <input type="text" id="entryLabels" placeholder="e.g. Goa trip, reimbursable"
+                 autocomplete="off" style="width:100%" oninput="syncExtrasDots()">
+        </div>
+
+        <!-- Receipt Photo -->
+        <div class="extras-panel" id="panelReceipt" style="display:none">
+          <label>Receipt <span style="color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></label>
+          <input type="file" id="receiptInput" accept="image/*" style="display:none" onchange="handleReceiptSelect(this)">
+          <input type="file" id="receiptCameraInput" accept="image/*" capture="environment" style="display:none" onchange="handleReceiptSelect(this)">
+          <div id="receiptPreviewBox" style="display:none;align-items:center;gap:10px;margin-bottom:8px">
+            <img id="receiptThumb" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">
+            <button type="button" class="btn btn-muted" style="font-size:11px;padding:6px 10px" onclick="clearReceiptSelection()">
+              <i class="bi bi-x"></i> Remove
+            </button>
+          </div>
+          <div id="receiptAttachBtn" style="display:flex;gap:8px">
+            <button type="button" class="btn btn-muted" style="font-size:12px;flex:1" onclick="document.getElementById('receiptCameraInput').click()">
+              <i class="bi bi-camera-fill"></i> Take Photo
+            </button>
+            <button type="button" class="btn btn-muted" style="font-size:12px;flex:1" onclick="document.getElementById('receiptInput').click()">
+              <i class="bi bi-images"></i> Choose from Gallery
+            </button>
+          </div>
+        </div>
+
+        <!-- Recurring -->
+        <div class="extras-panel" id="panelRecurring" style="display:none">
+          <label>Recurring</label>
+          <div class="tog-row" onclick="toggleRec()">
+            <i class="bi bi-repeat" style="color:var(--purple);font-size:14px"></i>
+            <span class="tog-label">Mark as recurring</span>
+            <span class="tog-state" id="recLabel">Off</span>
+            <div class="tog-sw" id="recToggle"></div>
+          </div>
+          <!-- Expanded options — shown when toggled on -->
+          <div id="recExpandBox" style="display:none" class="rec-expand">
+            <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:6px">Frequency</label>
+            <div class="rec-freq-grid">
+              <button type="button" class="rec-freq-btn" id="recFreqDaily"   onclick="setRecFreq('daily')">Daily</button>
+              <button type="button" class="rec-freq-btn active" id="recFreqMonthly" onclick="setRecFreq('monthly')">Monthly</button>
+              <button type="button" class="rec-freq-btn" id="recFreqYearly"  onclick="setRecFreq('yearly')">Yearly</button>
+            </div>
+            <div id="recMonthlyDay" style="margin-bottom:8px">
+              <label style="font-size:11px;color:var(--muted)">Day of month</label>
+              <input type="number" id="reminderDay" placeholder="e.g. 5" min="1" max="31">
+            </div>
+            <div id="recEndSection">
+              <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:4px">Repeat until</label>
+              <div style="display:flex;gap:6px">
+                <button type="button" class="rec-freq-btn active" id="recEndForever" onclick="setRecEnd('forever')" style="flex:1">Forever</button>
+                <button type="button" class="rec-freq-btn" id="recEndCount" onclick="setRecEnd('count')" style="flex:1">× Times</button>
+                <button type="button" class="rec-freq-btn" id="recEndDate" onclick="setRecEnd('date')" style="flex:1">Until Date</button>
+              </div>
+              <div id="recEndCountBox" style="display:none;margin-top:6px">
+                <input type="number" id="recCount" placeholder="e.g. 12" min="1" max="999">
+              </div>
+              <div id="recEndDateBox" style="display:none;margin-top:6px">
+                <input type="date" id="recEndDateVal" readonly onclick="openDatePicker('recEndDateVal')" style="cursor:pointer">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Account picker -->
+      <div class="form-group" id="txAccountSection">
+        <label><i class="bi bi-bank2" style="font-size:10px"></i> Account</label>
+        <div class="filter-pills" id="txAccountPicker" style="flex-wrap:wrap;gap:6px"></div>
+      </div>
+
+      <!-- Submit -->
+      <button class="btn btn-exp" id="submitBtn" onclick="submitEntry()" style="margin-top:4px">
+        <i class="bi bi-dash-circle-fill"></i> Add Expense
+      </button>
+
+
+    </div>
+
+    <!-- Print Summary -->
+    <div class="card" id="summaryPanel" style="display:none">
+      <div class="card-title"><i class="bi bi-pie-chart-fill"></i> Financial Summary</div>
+      <div id="summaryContent"></div>
+    </div>
+  </div>
+
+  <!-- ════════════ TRANSACTIONS TAB ════════════ -->
+  <div class="tab-panel" id="transactionsTab">
+    <!-- Sub-tab buttons -->
+    <div class="sub-tabs">
+      <button class="sub-tab-btn active" id="subTabTx"       onclick="switchSubTab('tx',this)">
+        <i class="bi bi-list-ul"></i> Income &amp; Expenses
+      </button>
+      <button class="sub-tab-btn"        id="subTabSplits"   onclick="switchSubTab('splits',this)">
+        <i class="bi bi-people-fill"></i> Splits
+      </button>
+      <button class="sub-tab-btn"        id="subTabTransfer" onclick="switchSubTab('transfer',this)">
+        <i class="bi bi-arrow-left-right"></i> Transfer
+      </button>
+    </div>
+
+    <!-- ── SUB-TAB 1: Income & Expenses ── -->
+    <div class="card" id="subPanelTx">
+      <div class="filter-bar">
+        <input type="text" id="searchInput"
+               placeholder="🔍  Search transactions, merchants, names…"
+               oninput="renderTable()">
+
+      </div>
+      <!-- Filter picker buttons -->
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <div style="display:flex;flex-direction:column;gap:3px">
+          <span style="font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Type</span>
+          <button class="picker-btn" id="filterTypeBtn" onclick="openFilterPicker('type')" style="min-width:100px">
+            <span class="picker-val" id="filterTypeVal">All</span>
+            <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px">
+          <span style="font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Payment</span>
+          <button class="picker-btn" id="filterPayBtn" onclick="openFilterPicker('pay')" style="min-width:100px">
+            <span class="picker-val" id="filterPayVal">All</span>
+            <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px">
+          <span style="font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Date</span>
+          <button class="picker-btn" id="filterDateBtn" onclick="openDateFilterPicker()" style="min-width:100px">
+            <span class="picker-val" id="filterDateVal">Any Date</span>
+            <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px">
+          <span style="font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Month</span>
+          <button class="picker-btn" id="filterMonthBtn" onclick="openFilterPicker('month')" style="min-width:100px">
+            <span class="picker-val" id="filterMonthVal">All Months</span>
+            <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px">
+          <span style="font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Sort</span>
+          <button class="picker-btn" id="filterSortBtn" onclick="openFilterPicker('sort')" style="min-width:120px">
+            <span class="picker-val" id="filterSortVal">Date ↓ (Newest)</span>
+            <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+      </div>
+      <!-- Hidden pill rows (still used by JS internally) -->
+      <div id="filterTypePills"   style="display:none"></div>
+      <div id="filterPaymentPills" style="display:none"></div>
+      <div id="filterMonthPills"  style="display:none"></div>
+      <!-- Hidden selects -->
+      <select id="filterType"  style="display:none" onchange="renderTable()">
+        <option value="all">All Types</option><option value="debit">Expense</option>
+        <option value="credit">Income</option><option value="recurring">Recurring</option>
+        <option value="group">Group Split</option><option value="pending">Pending Reimbursement</option>
+      </select>
+      <select id="filterMonth" style="display:none" onchange="renderTable()">
+        <option value="all">All Months</option>
+      </select>
+      <div class="filter-sum" id="filterSum"></div>
+      <div style="display:flex;flex-direction:column;gap:3px;margin-bottom:8px">
+        <span style="font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Category</span>
+        <button class="picker-btn" id="tagFilterBtn" onclick="openTagFilterPicker()" style="min-width:120px">
+          <span class="picker-val" id="tagFilterVal">All Categories</span>
+          <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+      </div>
+      <div class="tag-filter" id="tagFilter" style="display:none">
+        <span class="tag active" data-cat="all" onclick="setTagFilter(this)">All</span>
+      </div>
+      <div class="tbl-wrap">
+        <table id="dataTable" class="tx-table">
+          <thead class="tx-table-head-a11y">
+            <tr>
+              <th onclick="setSortCol('date')">Transaction <i class="bi bi-arrow-down-up" style="font-size:8px"></i></th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="pagination" id="pagination"></div>
+    </div>
+
+    <!-- ── SUB-TAB 2: Splits ── -->
+    <div class="card" id="subPanelSplits" style="display:none">
+      <div class="card-title" style="margin-bottom:4px">
+        <i class="bi bi-people-fill"></i> Group Splits &amp; Settle-Up
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:12px">
+        <button id="settleByPerson" onclick="setSettleView('person')"
+                style="font-size:10px;padding:4px 12px;border-radius:999px;border:1.5px solid var(--accent);background:rgba(240,192,64,.1);color:var(--accent);cursor:pointer;font-weight:600">
+          By Person
+        </button>
+        <button id="settleByPlace" onclick="setSettleView('place')"
+                style="font-size:10px;padding:4px 12px;border-radius:999px;border:1.5px solid var(--border);background:var(--surface2);color:var(--muted);cursor:pointer">
+          By Place
+        </button>
+      </div>
+      <div id="settleUpList"></div>
+    </div>
+
+    <!-- ── SUB-TAB 3: Transfer ── -->
+    <div class="card" id="subPanelTransfer" style="display:none">
+      <div class="card-title"><i class="bi bi-arrow-left-right"></i> Transfer</div>
+      <p style="font-size:11px;color:var(--muted);margin-bottom:14px">
+        Move money between accounts or between Online and Cash pots within the same account.
+      </p>
+
+      <label style="font-size:11px;color:var(--muted)">Date</label>
+      <input type="date" id="transferDate" readonly onclick="openDatePicker('transferDate')" style="margin-bottom:10px;cursor:pointer">
+
+      <label style="font-size:11px;color:var(--muted)">Amount</label>
+      <input type="number" id="transferAmount" placeholder="0.00" min="0" step="0.01"
+             oninput="updateTransferPreview()" style="margin-bottom:12px;font-family:'DM Mono',monospace">
+
+      <label style="font-size:11px;color:var(--muted)">From Account</label>
+      <select id="transferFromAccount" style="margin-bottom:10px" onchange="updateTransferUI()"></select>
+
+      <label style="font-size:11px;color:var(--muted)">To Account</label>
+      <select id="transferToAccount" style="margin-bottom:12px" onchange="updateTransferUI()"></select>
+
+      <div id="transferPotSection" style="margin-bottom:12px">
+        <label style="font-size:11px;color:var(--muted);margin-bottom:8px;display:block;font-weight:600;text-transform:uppercase;letter-spacing:.04em">Pot Direction (same account)</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <button id="transferOnlineToCash" onclick="setTransferDir('online-to-cash')"
+                  class="transfer-dir-btn active">
+            <div class="transfer-dir-icon">
+              <i class="bi bi-bank2" style="color:var(--blue)"></i>
+              <i class="bi bi-arrow-right" style="font-size:12px;color:var(--muted)"></i>
+              <i class="bi bi-cash-stack" style="color:var(--orange)"></i>
+            </div>
+            <div class="transfer-dir-label">Online → Cash</div>
+            <div class="transfer-dir-sub">ATM withdrawal</div>
+          </button>
+          <button id="transferCashToOnline" onclick="setTransferDir('cash-to-online')"
+                  class="transfer-dir-btn">
+            <div class="transfer-dir-icon">
+              <i class="bi bi-cash-stack" style="color:var(--orange)"></i>
+              <i class="bi bi-arrow-right" style="font-size:12px;color:var(--muted)"></i>
+              <i class="bi bi-bank2" style="color:var(--blue)"></i>
+            </div>
+            <div class="transfer-dir-label">Cash → Online</div>
+            <div class="transfer-dir-sub">Bank deposit</div>
+          </button>
+        </div>
+        <div id="transferPreviewLine" style="margin-top:10px;padding:9px 11px;background:var(--surface2);border:1px solid var(--border);border-radius:9px;font-size:11.5px;color:var(--text2);text-align:center">
+          Enter an amount to preview the effect
+        </div>
+      </div>
+
+      <label style="font-size:11px;color:var(--muted)">Note (optional)</label>
+      <input type="text" id="transferNote" placeholder="e.g. ATM withdrawal, salary credit…"
+             style="margin-bottom:14px">
+
+      <button class="btn btn-accent" onclick="saveTransfer()" style="width:100%">
+        <i class="bi bi-arrow-left-right"></i> Record Transfer
+      </button>
+
+      <div style="margin-top:16px">
+        <div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.05em">Recent Transfers</div>
+        <div id="transferList" style="font-size:11px;color:var(--muted)">Loading…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════ STATS TAB ════════════ -->
+  <div class="tab-panel" id="statsTab">
+    <div class="sub-tabs" style="margin-bottom:12px">
+      <button class="sub-tab-btn active" id="subTabStatsOv" onclick="switchStatsSub('ov',this)"><i class="bi bi-bar-chart-fill"></i> Overview</button>
+      <button class="sub-tab-btn" id="subTabBudget" onclick="switchStatsSub('budget',this)"><i class="bi bi-speedometer2"></i> Budget</button>
+      <button class="sub-tab-btn" id="subTabGoals" onclick="switchStatsSub('goals',this)"><i class="bi bi-piggy-bank"></i> Savings</button>
+    </div>
+    <div id="statsOvPanel">
+    <div class="card">
+      <div class="card-title"><i class="bi bi-bar-chart-fill"></i> Spending Stats</div>
+
+      <!-- Month filter — dropdown bubble -->
+      <div style="margin-bottom:14px;display:flex;align-items:center;gap:8px">
+        <button class="picker-btn" id="statsMonthPickerBtn" onclick="openStatsMonthPicker()" style="min-width:150px">
+          <span class="picker-val" id="statsMonthPickerVal">All Time</span>
+          <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <span id="statsRangeLabel" style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace"></span>
+      </div>
+      <select id="statsMonthFilter" style="display:none" onchange="renderStats()">
+        <option value="all">All Time</option>
+      </select>
+
+      <!-- Stats renders into this single section (month filter handled in JS) -->
+
+      <div id="statsSummaryIncome" style="margin-bottom:14px"></div>
+      <div class="stats-grid" id="statsGrid"></div>
+      <div style="margin-bottom:14px">
+        <div class="card-title" style="margin-bottom:10px">
+          <i class="bi bi-calendar3"></i> Last 6 Months — Income vs Expense
+        </div>
+        <div class="bar-chart" id="monthChart"></div>
+        <div style="display:flex;gap:14px;margin-top:7px;font-size:10px;color:var(--muted)">
+          <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:rgba(52,211,153,.5);margin-right:4px"></span>Income</span>
+          <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:rgba(248,113,113,.5);margin-right:4px"></span>Expense</span>
+        </div>
+      </div>
+      <!-- ── Transaction Calendar ── -->
+      <div style="margin-bottom:14px" id="statsCalendarWrap">
+        <div class="card-title" style="margin-bottom:10px">
+          <i class="bi bi-calendar3"></i> Transaction Calendar
+          <span style="font-size:9px;font-weight:400;color:var(--muted)">(tap a day to drill down)</span>
+        </div>
+        <!-- Month nav -->
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <button onclick="shiftCalMonth(-1)" style="border:none;background:var(--surface2);color:var(--text);border-radius:8px;padding:5px 12px;cursor:pointer;font-size:15px">‹</button>
+          <span id="calMonthLabel" style="font-weight:600;font-size:13px"></span>
+          <button onclick="shiftCalMonth(1)"  style="border:none;background:var(--surface2);color:var(--text);border-radius:8px;padding:5px 12px;cursor:pointer;font-size:15px">›</button>
+        </div>
+        <div id="statsCalendar"></div>
+        <!-- Day drill-down -->
+        <div id="calDayDrill" style="display:none;margin-top:10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px"></div>
+      </div>
+
+      <div style="margin-bottom:14px">
+        <div class="card-title" style="margin-bottom:10px">
+          <i class="bi bi-shop"></i> Top Merchants
+          <span style="font-size:9px;font-weight:400;color:var(--muted)">(click to drill down)</span>
+        </div>
+        <div id="merchantStats"></div>
+      </div>
+      
+
+    </div>
+  </div>
+    <div id="statsBudgetPanel" style="display:none">
+      <div class="card">
+        <div class="card-title"><i class="bi bi-speedometer2"></i> Monthly Budget</div>
+        <div class="form-group"><label>Category</label><select id="budgetCat"><option value="NA">Select category…</option></select></div>
+        <div class="form-group"><label>Monthly limit</label><input type="number" id="budgetAmt" placeholder="0.00" min="0" step="0.01"></div>
+        <button class="btn btn-inc" style="width:100%" onclick="setBudget()"><i class="bi bi-check2-circle"></i> Set Budget</button>
+      </div>
+      <div class="card"><div id="budgetList"></div></div>
+    </div>
+    <div id="statsGoalsPanel" style="display:none">
+      <div class="card">
+        <div class="card-title"><i class="bi bi-piggy-bank"></i> Savings Goals</div>
+        <button class="btn btn-inc" style="width:100%;margin-bottom:12px" onclick="openGoalModal()"><i class="bi bi-plus-lg"></i> Add savings goal</button>
+        <div id="goalList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════ SECURITY TAB ════════════ -->
+  <div class="tab-panel" id="securityTab">
+    <div class="card">
+      <div class="card-title"><i class="bi bi-shield-fill"></i> Security Info</div>
+      <p style="font-size:11px;color:var(--muted);margin-bottom:16px">How FinTracky keeps your financial data private and secure.</p>
+
+      <!-- Encryption -->
+      <div class="sec-info-row">
+        <div class="sec-info-icon" style="background:rgba(52,211,153,.12);color:var(--green)"><i class="bi bi-lock-fill"></i></div>
+        <div>
+          <div class="sec-info-label">Encryption</div>
+          <div class="sec-info-val">AES-256-GCM with 150,000 PBKDF2 iterations</div>
+          <div class="sec-info-sub">Your PIN derives the encryption key locally. Data is encrypted before it is ever written to storage. No server ever sees plaintext.</div>
+        </div>
+      </div>
+
+      <!-- Session -->
+      <div class="sec-info-row">
+        <div class="sec-info-icon" style="background:rgba(96,165,250,.12);color:var(--blue)"><i class="bi bi-clock-fill"></i></div>
+        <div>
+          <div class="sec-info-label">Session Handling</div>
+          <div class="sec-info-val">In-memory only — no cookies, no localStorage tokens</div>
+          <div class="sec-info-sub">The decryption key lives only in JavaScript memory for the duration of your session. Closing or refreshing the tab clears it immediately. No session token is ever written to disk.</div>
+        </div>
+      </div>
+
+      <!-- Auto-lock -->
+      <div class="sec-info-row">
+        <div class="sec-info-icon" style="background:rgba(251,146,60,.12);color:var(--orange)"><i class="bi bi-stopwatch-fill"></i></div>
+        <div>
+          <div class="sec-info-label">Auto-Lock</div>
+          <div class="sec-info-val">5 minutes of inactivity</div>
+          <div class="sec-info-sub">Any tap, scroll, or keypress resets the idle timer. After 5 minutes of no interaction the app locks and the key is wiped from memory.</div>
+        </div>
+      </div>
+
+      <!-- Data location -->
+      <div class="sec-info-row">
+        <div class="sec-info-icon" style="background:rgba(167,139,250,.12);color:var(--purple)"><i class="bi bi-device-ssd-fill"></i></div>
+        <div>
+          <div class="sec-info-label">Data Location</div>
+          <div class="sec-info-val">Your device only — IndexedDB</div>
+          <div class="sec-info-sub">No accounts, no cloud, no third-party analytics. FinTracky makes zero network requests with your financial data. Clearing browser site data will delete all records — use Export regularly.</div>
+        </div>
+      </div>
+
+      <!-- PIN attempts -->
+      <div class="sec-info-row" style="border-bottom:none">
+        <div class="sec-info-icon" style="background:rgba(248,113,113,.12);color:var(--red)"><i class="bi bi-shield-exclamation"></i></div>
+        <div>
+          <div class="sec-info-label">PIN Attempts</div>
+          <div class="sec-info-val">1-hour cooldown after 5 failed attempts</div>
+          <div class="sec-info-sub">After 5 wrong PINs the app enforces a 1-hour lockout. There is no password recovery — if you forget your PIN you must wipe all data and start over.</div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Notifications (bill reminders, month-end) -->
+      <div class="card-title" style="margin-bottom:8px"><i class="bi bi-bell-fill"></i> Notifications</div>
+      <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:13px;margin-bottom:14px">
+        <p style="font-size:11px;color:var(--muted);margin-bottom:10px;line-height:1.6">
+          Get reminders for recurring bills and month-end summaries. Entirely local — no push server involved.
+        </p>
+        <div class="tog-row" onclick="toggleNotifications()">
+          <i class="bi bi-bell" style="color:var(--purple);font-size:14px"></i>
+          <span class="tog-label">Enable notifications</span>
+          <span class="tog-state" id="notifToggleLbl">Off</span>
+          <div class="tog-sw" id="notifToggleSw"></div>
+        </div>
+        <p id="notifPermStatus" style="font-size:10px;color:var(--muted);margin-top:8px"></p>
+      </div>
+
+      <!-- PIN lock -->
+      <div class="card-title" style="margin-bottom:8px"><i class="bi bi-lock-fill"></i> PIN Lock</div>
+      <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:13px;margin-bottom:14px">
+        <p id="pinLockText" style="font-size:11px;color:var(--muted);margin-bottom:10px;line-height:1.6"></p>
+        <button class="btn btn-danger" id="pinLockBtn" style="width:100%" onclick="togglePinLock()">Remove PIN lock</button>
+      </div>
+
+      <!-- Biometric unlock -->
+      <div data-pinonly="1" class="card-title" style="margin-bottom:8px"><i class="bi bi-fingerprint"></i> Biometric Unlock</div>
+      <div data-pinonly="1" style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:13px;margin-bottom:14px">
+        <p style="font-size:11px;color:var(--muted);margin-bottom:10px;line-height:1.6">
+          Use your device's fingerprint or face unlock as a quick alternative to typing your PIN. Your PIN stays the fallback and the master credential for encryption.
+        </p>
+        <div class="tog-row" onclick="toggleBiometricSetting()">
+          <i class="bi bi-fingerprint" style="color:var(--purple);font-size:14px"></i>
+          <span class="tog-label">Enable biometric unlock</span>
+          <span class="tog-state" id="bioToggleLbl">Off</span>
+          <div class="tog-sw" id="bioToggleSw"></div>
+        </div>
+        <p id="bioSupportStatus" style="font-size:10px;color:var(--muted);margin-top:8px"></p>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Install as App -->
+      <div class="card-title" style="margin-bottom:8px"><i class="bi bi-phone-fill"></i> Install App</div>
+      <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:13px;margin-bottom:14px">
+        <p style="font-size:11px;color:var(--muted);margin-bottom:10px;line-height:1.6">
+          Add FinTracky to your home screen for a full app experience — works offline, no browser bar.
+        </p>
+        <button class="btn btn-accent" id="installPwaBtn" onclick="installPWA()" style="display:none">
+          <i class="bi bi-download"></i> Add to Home Screen
+        </button>
+        <div id="pwaInstalledNote" style="display:none;font-size:11px;color:var(--green)">
+          <i class="bi bi-check-circle-fill"></i> App is installed on your device
+        </div>
+        <div id="pwaManualNote" style="font-size:11px;color:var(--muted);display:none">
+          To install: tap browser menu → "Add to Home Screen"
+        </div>
+      </div>
+    </div>
+  </div>
+
+    </div><!-- /main-content -->
+  </div><!-- /desktop-layout -->
+
+</div><!-- /app-wrap -->
+
+<!-- Toast -->
+<div class="toast" id="toast">
+  <i class="bi bi-check-circle-fill"></i>
+  <span id="toastMsg"></span>
+</div>
+
+<!-- ══════════════════════════════════════════════════
+     SCRIPTS — load order matters
+     state → crypto → storage → then everything else
+══════════════════════════════════════════════════ -->
+<script src="js/idb.js" defer></script>
+<script src="js/banks.js" defer></script>
+<script src="js/accounts.js" defer></script>
+<script src="js/state.js" defer></script>
+<script src="js/crypto.js" defer></script>
+<script src="js/storage.js" defer></script>
+<script src="js/currency.js" defer></script>
+<script src="js/theme.js" defer></script>
+<script src="js/lock.js" defer></script>
+<script src="js/form.js" defer></script>
+<script src="js/group.js" defer></script>
+<script src="js/entries.js" defer></script>
+<script src="js/balance.js" defer></script>
+<script src="js/openingbalance.js" defer></script>
+<script src="js/transactions.js" defer></script>
+<script src="js/budget.js" defer></script>
+<script src="js/goals.js" defer></script>
+<script src="js/stats.js" defer></script>
+<script src="js/backup.js" defer></script>
+<script src="js/autobackup.js" defer></script>
+<script src="js/monthend.js" defer></script>
+<script src="js/recurring.js" defer></script>
+<script src="js/networth.js" defer></script>
+<script src="js/creditcards.js" defer></script>
+<script src="js/notifications.js" defer></script>
+<script src="js/labels.js" defer></script>
+<script src="js/receipts.js" defer></script>
+<script src="js/csvimport.js" defer></script>
+<script src="js/biometric.js" defer></script>
+<script src="js/app.js" defer></script>
+<script src="js/planengine.js" defer></script>
+<script src="js/plan.js" defer></script>
+<script src="js/people.js" defer></script>
+<script src="js/dash.js" defer></script>
+<script src="js/statsub.js" defer></script>
+<script src="js/nopin.js" defer></script>
+<script>
+// Belt-and-suspenders: block pinch-zoom & double-tap-zoom gestures so the
+// app behaves like a fixed-scale native UI even where the viewport meta
+// tag is ignored (e.g. some in-app / PWA webviews).
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('gesturechange', e => e.preventDefault());
+let _lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const now = Date.now();
+  if (e.cancelable && now - _lastTouchEnd <= 300) e.preventDefault();
+  _lastTouchEnd = now;
+}, { passive: false });
+</script>
+
+
+<!-- ══ DATE FILTER MODAL ══ -->
+<div class="modal-overlay" id="dateFilterModal" onclick="if(event.target===this)closeDateFilterModal()">
+  <div class="modal-card" style="max-width:340px">
+    <div class="modal-title" style="font-size:14px"><i class="bi bi-calendar3"></i> Filter by Date</div>
+    <label style="font-size:11px;color:var(--muted);display:block;margin-bottom:6px">Select a specific date</label>
+    <input type="date" id="dateFilterInput" readonly onclick="openDatePicker('dateFilterInput')" style="width:100%;margin-bottom:14px;cursor:pointer">
+    <div style="display:flex;gap:8px">
+      <button class="btn" style="flex:1;background:var(--surface2);color:var(--muted)" onclick="clearDateFilter()">Clear</button>
+      <button class="btn btn-inc" style="flex:2" onclick="applyDateFilter()"><i class="bi bi-check-circle-fill"></i> Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MONTH-END DOWNLOAD REMINDER MODAL ══ -->
+<div class="modal-overlay" id="monthEndModal" style="z-index:10000">
+  <div class="modal-box">
+    <div class="modal-title" style="color:var(--accent)">
+      <i class="bi bi-calendar-check-fill"></i> Month-End Reminder
+    </div>
+    <p class="modal-sub" id="monthEndMsg">
+      A new month has started! Please download your records before the 5th.
+    </p>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
+      <button class="btn btn-inc" id="monthEndPdfBtn" onclick="monthEndDownloadPdf()">
+        <i class="bi bi-file-earmark-pdf-fill"></i> Download PDF Report
+        <span id="monthEndPdfTick" style="display:none;margin-left:6px">✅</span>
+      </button>
+      <button class="btn btn-blue" id="monthEndCsvBtn" onclick="monthEndDownloadCsv()">
+        <i class="bi bi-file-earmark-spreadsheet-fill"></i> Download CSV / Excel
+        <span id="monthEndCsvTick" style="display:none;margin-left:6px">✅</span>
+      </button>
+    </div>
+    <div id="monthEndStatus" style="font-size:11px;color:var(--muted);text-align:center;margin-bottom:10px"></div>
+    <button class="btn btn-muted" onclick="closeMonthEndModal()" style="width:100%;font-size:11px">
+      Remind me later (shows again this afternoon or tomorrow)
+    </button>
+    <p style="font-size:10px;color:var(--muted);text-align:center;margin-top:8px">
+      After both files are downloaded, the previous month's transactions will be archived.<br>
+      Your balance, name and PIN are always kept.
+    </p>
+  </div>
+</div>
+
+
+<!-- ══ STATS MONTH PICKER SHEET ══ -->
+<div class="modal-overlay" id="goalModal">
+  <div class="modal-box">
+    <div class="modal-title" id="goalModalTitle">Add Savings Goal</div>
+    <div class="form-group"><label>Goal name</label><input type="text" id="goalName" placeholder="e.g. Emergency fund"></div>
+    <div class="form-group"><label>Target amount</label><input type="number" id="goalTarget" placeholder="0.00" min="0" step="0.01"></div>
+    <div class="form-group"><label>Already saved</label><input type="number" id="goalSaved" placeholder="0.00" min="0" step="0.01"></div>
+    <div class="form-group"><label>Planned monthly saving</label><input type="number" id="goalMonthly" placeholder="0.00" min="0" step="0.01"></div>
+    <div class="form-group"><label>Target date</label><input type="date" id="goalDate"></div>
+    <div class="modal-actions">
+      <button class="btn btn-inc" style="flex:1" onclick="saveGoal()">Save Goal</button>
+      <button class="btn btn-muted" style="flex:1" onclick="closeGoalModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="picker-sheet-overlay" id="statsMonthPickerOverlay" onclick="closeStatsMonthPicker()">
+  <div class="picker-sheet" onclick="event.stopPropagation()">
+    <div class="picker-sheet-handle"></div>
+    <div class="picker-sheet-title">Select Month</div>
+    <div class="picker-sheet-body" id="statsMonthPickerBody"></div>
+  </div>
+</div>
+
+<!-- ══ CATEGORY / PICKER BOTTOM SHEET ══ -->
+<div class="picker-sheet-overlay" id="pickerOverlay" onclick="closePicker()">
+  <div class="picker-sheet" onclick="event.stopPropagation()">
+    <div class="picker-sheet-handle"></div>
+    <div class="picker-sheet-title" id="pickerSheetTitle">Select Category</div>
+    <div class="picker-sheet-body" id="pickerSheetBody"></div>
+  </div>
+</div>
+
+
+<!-- ══ MARK RECEIVED MODAL ══ -->
+<div class="modal-overlay" id="receiveModal">
+  <div class="modal-card">
+    <div class="modal-title">💰 Mark as Received</div>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:14px">
+      How much did <b id="receivePersonName"></b> pay you back?
+    </p>
+    <label style="font-size:11px;color:var(--muted)">Amount Received</label>
+    <input type="number" id="receiveAmount" placeholder="0.00" min="0" step="0.01"
+           style="margin-bottom:12px">
+    <label style="font-size:11px;color:var(--muted);margin-bottom:6px;display:block">Received via</label>
+    <div style="display:flex;gap:8px;margin-bottom:16px">
+      <button id="receiveViaOnline" onclick="selectReceiveVia('Online')"
+              class="chip active" style="flex:1;padding:11px;font-size:12px;border-radius:10px">
+        🏦 Online / UPI
+      </button>
+      <button id="receiveViaCash" onclick="selectReceiveVia('Cash')"
+              class="chip" style="flex:1;padding:11px;font-size:12px;border-radius:10px">
+        💵 Cash
+      </button>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" style="flex:1;background:var(--surface2);color:var(--muted)"
+              onclick="closeReceiveModal()">Cancel</button>
+      <button class="btn btn-accent" style="flex:2" onclick="confirmReceive()">
+        <i class="bi bi-check-circle-fill"></i> Confirm
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ PARTIAL SETTLE / NET MODAL ══ -->
+<div class="modal-overlay" id="partialSettleModal">
+  <div class="modal-card" style="max-height:90vh;overflow-y:auto">
+    <div class="modal-title">⚖️ Settle — <span id="partialPersonName"></span></div>
+    <p style="font-size:11px;color:var(--muted);margin-bottom:12px">
+      Original share: <b id="partialOriginal"></b>
+      &nbsp;·&nbsp; Already received: <b id="partialAlreadyRec" style="color:var(--green)">—</b>
+      &nbsp;·&nbsp; Still owed: <b id="partialStillOwed" style="color:var(--orange)">—</b>
+    </p>
+
+    <!-- Scenario picker (shown first) -->
+    <div id="partialScenarioPicker">
+      <div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.05em">What happened?</div>
+
+      <button class="partial-scenario-btn" onclick="showPartialScenario('waive')">
+        <i class="bi bi-x-circle" style="color:var(--purple)"></i>
+        <div>
+          <div style="font-weight:600;font-size:12px">Waive / Forgive</div>
+          <div style="font-size:10px;color:var(--muted)">I'm letting go of some or all of what they owe</div>
+        </div>
+      </button>
+
+      <button class="partial-scenario-btn" onclick="showPartialScenario('tally')">
+        <i class="bi bi-arrow-left-right" style="color:var(--blue)"></i>
+        <div>
+          <div style="font-weight:600;font-size:12px">Net Off Against Another Debt</div>
+          <div style="font-size:10px;color:var(--muted)">I owe them something else too — cancel the two out</div>
+        </div>
+      </button>
+
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button class="btn" style="flex:1;background:var(--surface2);color:var(--muted)" onclick="closePartialSettleModal()">Cancel</button>
+      </div>
+    </div>
+
+    <!-- ── Sub-screen: Receive more (kept for backward-compat drill-in, no longer linked from the picker) ── -->
+    <div id="partialSubReceive" style="display:none">
+      <div style="font-size:11px;font-weight:700;color:var(--green);margin-bottom:10px">
+        <i class="bi bi-cash-coin"></i> Record Payment Received
+      </div>
+      <label style="font-size:11px;color:var(--muted)">Amount received this time</label>
+      <input type="number" id="psRecAmount" placeholder="0.00" min="0" step="0.01"
+             oninput="_updatePartialRemaining()" style="margin-bottom:10px">
+      <label style="font-size:11px;color:var(--muted)">Received via</label>
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <button id="psRecViaOnline" class="chip active" onclick="selectPsVia('Online')" style="flex:1;padding:8px;font-size:11px;border-radius:10px">Online</button>
+        <button id="psRecViaCash"   class="chip"        onclick="selectPsVia('Cash')"   style="flex:1;padding:8px;font-size:11px;border-radius:10px">Cash</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:12px;padding:8px;background:var(--surface2);border-radius:8px">
+        After this: remaining = <b id="psRemainAfterRec" style="color:var(--orange)">—</b>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" style="flex:1;background:var(--surface2);color:var(--muted)" onclick="showPartialScenario(null)">← Back</button>
+        <button class="btn btn-inc" style="flex:2" onclick="confirmPartialScenario('receive_more')">
+          <i class="bi bi-check-circle-fill"></i> Save
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Sub-screen: Waive ── -->
+    <div id="partialSubWaive" style="display:none">
+      <div style="font-size:11px;font-weight:700;color:var(--purple);margin-bottom:10px">
+        <i class="bi bi-x-circle"></i> Waive / Forgive Amount
+      </div>
+      <label style="font-size:11px;color:var(--muted)">Amount to waive / forgive</label>
+      <input type="number" id="psWaiveAmount" placeholder="0.00" min="0" step="0.01"
+             oninput="_updatePartialRemaining()" style="margin-bottom:8px">
+      <button style="font-size:10px;border:none;background:none;color:var(--blue);cursor:pointer;padding:0;margin-bottom:12px" onclick="_psWaiveAll()">
+        Waive entire remaining amount
+      </button>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:12px;padding:8px;background:var(--surface2);border-radius:8px">
+        After this: remaining = <b id="psRemainAfterWaive" style="color:var(--orange)">—</b>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" style="flex:1;background:var(--surface2);color:var(--muted)" onclick="showPartialScenario(null)">← Back</button>
+        <button class="btn" style="flex:2;background:rgba(167,139,250,.15);color:var(--purple);border:1px solid var(--purple)" onclick="confirmPartialScenario('waive')">
+          <i class="bi bi-check-circle-fill"></i> Save Waiver
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Sub-screen: Tally ── -->
+    <div id="partialSubTally" style="display:none">
+      <div style="font-size:11px;font-weight:700;color:var(--blue);margin-bottom:8px">
+        <i class="bi bi-arrow-left-right"></i> Net Off Against Another Debt
+      </div>
+      <p style="font-size:10px;color:var(--muted);margin-bottom:12px;line-height:1.5">
+        Use this when you also owe <span id="tallyPersonRef">them</span> money from something else — the two amounts cancel out and only the difference needs to change hands.
+      </p>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 11px;background:var(--surface2);border-radius:8px;margin-bottom:10px">
+        <span style="font-size:11px;color:var(--muted)">They owe you (this split)</span>
+        <b id="psTallyTheyOweDisplay" style="font-family:'DM Mono',monospace;font-size:13px;color:var(--orange)">—</b>
+      </div>
+      <input type="hidden" id="psTallyTheyOwe" value="">
+
+      <label style="font-size:11px;color:var(--muted)">I owe them (from something else)</label>
+      <input type="number" id="psTallyIOwe" placeholder="0.00" min="0" step="0.01"
+             oninput="_updateTallyPreview()" style="margin-bottom:8px">
+      <label style="font-size:11px;color:var(--muted)">What was that other expense? (optional note)</label>
+      <input type="text" id="psTallyNote" placeholder="e.g. Cab fare, Dinner last week" style="margin-bottom:10px">
+
+      <!-- Tally preview -->
+      <div id="psTallyPreview" style="padding:10px;background:var(--surface2);border-radius:8px;margin-bottom:12px;font-size:11px;line-height:1.7;display:none"></div>
+
+      <div style="display:flex;gap:8px">
+        <button class="btn" style="flex:1;background:var(--surface2);color:var(--muted)" onclick="showPartialScenario(null)">← Back</button>
+        <button class="btn btn-blue" style="flex:2" onclick="confirmPartialScenario('tally')">
+          <i class="bi bi-check-circle-fill"></i> Save
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══ FOLLOW-UP DATE PICKER MODAL ══ -->
+<div class="modal-overlay" id="followUpModal">
+  <div class="modal-box" style="max-width:320px">
+    <div class="modal-title"><i class="bi bi-calendar-check"></i> Set Follow-up Reminder</div>
+    <p class="modal-sub">If not received by this date, a reminder will show when you open the app.</p>
+    <label style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Date</label>
+    <input type="date" id="followUpDateInput" readonly onclick="openDatePicker('followUpDateInput')" style="width:100%;margin-bottom:10px;cursor:pointer" min="">
+    <label style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)">Time (optional)</label>
+    <input type="time" id="followUpTimeInput" style="width:100%;margin-bottom:12px" value="10:00">
+    <div class="modal-actions">
+      <button class="btn btn-accent" onclick="confirmFollowUp()" style="flex:1">
+        <i class="bi bi-check-circle"></i> Set Reminder
+      </button>
+      <button class="btn btn-muted" onclick="document.getElementById('followUpModal').classList.remove('show')" style="flex:1">Cancel</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ SPLIT FOLLOW-UP REMINDER DIALOG ══ -->
+<div class="modal-overlay" id="followUpReminderModal">
+  <div class="modal-box">
+    <div class="modal-title" style="color:var(--orange)">
+      <i class="bi bi-alarm-fill"></i> Follow-up Reminder
+    </div>
+    <p class="modal-sub">These splits are due for follow-up today:</p>
+    <div id="followUpReminderBody" style="margin-bottom:14px"></div>
+    <div class="modal-actions">
+      <button class="btn btn-accent" style="flex:1"
+              onclick="document.getElementById('followUpReminderModal').classList.remove('show');switchTab('transactions',document.getElementById('tabTransactions'));switchSubTab('splits',document.getElementById('subTabSplits'))">
+        <i class="bi bi-people-fill"></i> Go to Splits
+      </button>
+      <button class="btn btn-muted" style="flex:1"
+              onclick="document.getElementById('followUpReminderModal').classList.remove('show')">
+        Later
+      </button>
+    </div>
+  </div>
+</div>
+
+
+<!-- bankSwitcherModal removed - now in profile drawer -->
+
+
+<!-- ══ PROFILE DRAWER ══ -->
+<div class="drawer-overlay" id="profileOverlay" onclick="closeProfileDrawer()">
+  <div class="profile-drawer" onclick="event.stopPropagation()">
+
+    <!-- User header -->
+    <div class="profile-drawer-header">
+      <div class="profile-avatar-lg">
+        <i class="bi bi-person-fill"></i>
+      </div>
+      <div>
+        <div class="profile-drawer-name" id="drawerUserName">—</div>
+        <div class="profile-drawer-sub" id="drawerBankName">Personal</div>
+      </div>
+      <button onclick="closeProfileDrawer()"
+              style="margin-left:auto;background:none;border:none;color:var(--muted);font-size:18px;cursor:pointer;padding:4px">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+
+    <!-- Theme toggle -->
+    <div class="profile-drawer-section">
+      <div class="profile-drawer-label">Appearance</div>
+      <div class="profile-menu-item" onclick="toggleTheme()">
+        <i class="bi bi-palette-fill profile-menu-icon" style="color:var(--accent)" id="themeIcon"></i>
+        <span>Toggle Theme</span>
+        <span id="drawerThemeLabel" style="margin-left:auto;font-size:11px;color:var(--muted)">Dark</span>
+        <i class="bi bi-chevron-right profile-menu-chevron"></i>
+      </div>
+    </div>
+
+    <!-- Bank profiles — simplified, navigation via Accounts strip on home -->
+    <div class="profile-drawer-section">
+      <div class="profile-drawer-label">Bank Profiles</div>
+      <div class="profile-menu-item" onclick="switchAccount('all');closeProfileDrawer()">
+        <span class="profile-menu-icon">🌐</span>
+        <span>All Accounts</span>
+        <i class="bi bi-chevron-right profile-menu-chevron"></i>
+      </div>
+      <div class="profile-menu-item" onclick="openAddBankInDrawer()">
+        <i class="bi bi-plus-circle-fill profile-menu-icon" style="color:var(--green)"></i>
+        <span>Add Bank Profile</span>
+        <i class="bi bi-chevron-right profile-menu-chevron"></i>
+      </div>
+    </div>
+
+    <!-- Add bank inline form (hidden by default) -->
+    <div id="drawerAddBankForm" class="hidden-custom-box" style="padding:0 16px 12px">
+      <div style="display:flex;gap:8px;margin-bottom:8px">
+        <input type="text" id="newBankIcon" placeholder="🏦"
+               style="width:50px;text-align:center;flex-shrink:0">
+        <input type="text" id="newBankName" placeholder="e.g. HDFC, SBI, ICICI…"
+               style="flex:1">
+      </div>
+      <button class="btn btn-accent" onclick="addBank()" style="width:100%;font-size:12px;padding:8px">
+        <i class="bi bi-plus-circle"></i> Create Profile
+      </button>
+    </div>
+
+    <!-- Default startup bank -->
+    <div class="profile-drawer-section">
+      <div class="profile-drawer-label">Default Startup Bank</div>
+      <div id="drawerStartupBankRow" style="padding:0 4px 4px"></div>
+    </div>
+
+    <!-- Credit cards — scoped to whichever account is currently active -->
+    <div class="profile-drawer-section">
+      <div class="profile-drawer-label">Credit Cards — <span id="drawerCcAccountName">this account</span></div>
+      <div id="drawerCcList"></div>
+      <div class="profile-menu-item" onclick="drawerAddNewCreditCard()">
+        <i class="bi bi-plus-circle-fill profile-menu-icon" style="color:var(--accent)"></i>
+        <span>Add Credit Card</span>
+        <i class="bi bi-chevron-right profile-menu-chevron"></i>
+      </div>
+    </div>
+
+    <!-- Security -->
+    <div class="profile-drawer-section">
+      <div class="profile-drawer-label">Security</div>
+      <div class="profile-menu-item" onclick="showSetup('change');closeProfileDrawer()">
+        <i class="bi bi-key-fill profile-menu-icon" style="color:var(--blue)"></i>
+        <span>Change PIN</span>
+        <i class="bi bi-chevron-right profile-menu-chevron"></i>
+      </div>
+      <div class="profile-menu-item" onclick="switchTab('security',document.getElementById('tabSecurity'));closeProfileDrawer()">
+        <i class="bi bi-shield-fill profile-menu-icon" style="color:var(--green)"></i>
+        <span>Security Info</span>
+        <i class="bi bi-chevron-right profile-menu-chevron"></i>
+      </div>
+    </div>
+
+    <!-- Export -->
+    <div class="profile-drawer-section">
+      <div class="profile-drawer-label">Export</div>
+      <div class="profile-menu-item" onclick="printReport();closeProfileDrawer()">
+        <i class="bi bi-file-earmark-pdf-fill profile-menu-icon" style="color:var(--red)"></i>
+        <span>Export Data (HTML + CSV)</span>
+        <i class="bi bi-chevron-right profile-menu-chevron"></i>
+      </div>
+    </div>
+
+    <!-- Import -->
+    <div class="profile-drawer-section">
+      <div class="profile-drawer-label">Import</div>
+      <div class="profile-menu-item" onclick="openImportTypeSelector();closeProfileDrawer()">
+        <i class="bi bi-filetype-csv profile-menu-icon" style="color:var(--teal)"></i>
+        <span>Import Bank Statement</span>
+        <i class="bi bi-chevron-right profile-menu-chevron"></i>
+      </div>
+    </div>
+
+    <!-- Auto-Backups — survive a data wipe since they live in a separate database -->
+    <div class="profile-drawer-section">
+      <div class="profile-drawer-label">Auto-Backups</div>
+      <p style="font-size:11px;color:var(--muted);margin:0 4px 8px;line-height:1.5">
+        A snapshot is saved automatically each time you unlock the app, and right before any data wipe — stored separately, so a wipe can't touch these.
+      </p>
+      <div class="profile-menu-item" onclick="openAutoBackupPicker();closeProfileDrawer()">
+        <i class="bi bi-clock-history profile-menu-icon" style="color:var(--green)"></i>
+        <span>Restore from Auto-Backup</span>
+        <i class="bi bi-chevron-right profile-menu-chevron"></i>
+      </div>
+    </div>
+
+    <!-- Install -->
+    <div class="profile-drawer-section">
+      <div class="profile-drawer-label">App</div>
+      <div class="profile-menu-item" id="drawerInstallBtn" onclick="installPWA()" style="display:none">
+        <i class="bi bi-phone-fill profile-menu-icon" style="color:var(--accent)"></i>
+        <span>Add to Home Screen</span>
+        <i class="bi bi-chevron-right profile-menu-chevron"></i>
+      </div>
+      <div class="profile-menu-item" id="drawerInstalledNote" style="display:none">
+        <i class="bi bi-check-circle-fill profile-menu-icon" style="color:var(--green)"></i>
+        <span>Installed as App ✓</span>
+      </div>
+      <div class="profile-menu-item" id="drawerInstallManual" style="display:none">
+        <i class="bi bi-info-circle-fill profile-menu-icon" style="color:var(--blue)"></i>
+        <span style="font-size:12px">Tap browser menu → "Add to Home Screen"</span>
+      </div>
+      <div style="font-size:10px;color:var(--muted);text-align:center;padding:10px 4px 2px;letter-spacing:.3px">
+        FinTracky <span id="drawerAppVersion">v42</span> — <span id="drawerSwStatus">checking…</span>
+      </div>
+    </div>
+
+    <!-- Danger -->
+    <div style="padding:12px 16px 24px">
+      <button class="btn btn-danger" onclick="clearAllData()" style="width:100%;font-size:12px">
+        <i class="bi bi-trash3-fill"></i> Wipe All Data &amp; PIN
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══ EDIT BANK NAME MODAL ══ -->
+<div class="modal-overlay" id="editBankModal">
+  <div class="modal-box" style="max-width:320px">
+    <div class="modal-title"><i class="bi bi-pencil-fill"></i> Rename Bank Profile</div>
+    <input type="text" id="editBankInput" placeholder="Bank name…" style="width:100%;margin-bottom:14px">
+    <div class="modal-actions">
+      <button class="btn btn-accent" onclick="confirmEditBank()" style="flex:1">
+        <i class="bi bi-check-circle"></i> Save
+      </button>
+      <button class="btn btn-muted" onclick="document.getElementById('editBankModal').classList.remove('show')" style="flex:1">
+        Cancel
+      </button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══ RECEIPT VIEWER MODAL ══ -->
+<div class="modal-overlay" id="receiptViewerModal" onclick="if(event.target===this)closeReceiptViewer()">
+  <div class="modal-box" style="max-width:360px;text-align:center">
+    <div class="modal-title"><i class="bi bi-receipt"></i> Receipt</div>
+    <img id="receiptViewerImg" style="width:100%;border-radius:10px;margin:10px 0;border:1px solid var(--border)">
+    <div class="modal-actions">
+      <button class="btn btn-muted" onclick="closeReceiptViewer()" style="flex:1">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ CSV IMPORT WIZARD MODAL ══ -->
+<input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none" onchange="handleCsvFileSelect(this)">
+<input type="file" id="excelFileInput" accept=".xlsx,.xls" style="display:none" onchange="handleExcelFileSelect(this)">
+<input type="file" id="pdfFileInput" accept="application/pdf,.pdf" style="display:none" onchange="handlePdfFileSelect(this)">
+<div class="modal-overlay" id="csvImportModal" onclick="if(event.target===this)closeCsvImport()">
+  <div class="modal-box" style="max-width:420px;max-height:85vh;overflow-y:auto">
+    <div class="modal-title"><i class="bi bi-filetype-csv"></i> Import Bank Statement</div>
+    <div id="csvImportBody"></div>
+  </div>
+</div>
+
+<!-- ══ BOTTOM NAVIGATION (fixed) ══ -->
+<nav class="bottom-nav" id="bottomNav" style="display:none">
+  <button class="bnav-btn" id="bnavEntry" onclick="switchTab('entries',this)" title="Add Entry">
+    <i class="bi bi-pencil-square"></i>
+    <span>Entry</span>
+  </button>
+  <button class="bnav-btn" id="bnavTransactions" onclick="switchTab('transactions',this)" title="Transactions">
+    <i class="bi bi-list-ul"></i>
+    <span>Ledger</span>
+    <span class="bnav-badge" id="txBadgeNav" style="display:none"></span>
+  </button>
+  <!-- Center FAB — Balance overview -->
+  <button class="bnav-btn bnav-center" id="bnavBalance" onclick="switchTab('balance',this)" title="Balance">
+    <div class="bnav-fab">
+      <i class="bi bi-wallet2"></i>
+    </div>
+    <span>Balance</span>
+  </button>
+  <button class="bnav-btn" id="bnavStats" onclick="switchTab('stats',this)" title="Stats">
+    <i class="bi bi-bar-chart-fill"></i>
+    <span>Stats</span>
+  </button>
+  <button class="bnav-btn" id="bnavProfile" onclick="openProfileDrawer()" title="Profile & Settings">
+    <i class="bi bi-person-circle"></i>
+    <span>Profile</span>
+  </button>
+</nav>
+
+<!-- ══ CUSTOM CONFIRM DIALOG ══ -->
+<div class="modal-overlay" id="confirmDialog" style="z-index:12000">
+  <div class="modal-card" style="max-width:320px;text-align:center">
+    <div id="confirmDialogIcon" style="font-size:32px;margin-bottom:10px"></div>
+    <div class="modal-title" id="confirmDialogTitle" style="font-size:16px;margin-bottom:8px"></div>
+    <p id="confirmDialogMsg" style="font-size:13px;color:var(--muted);margin-bottom:18px;line-height:1.5"></p>
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="confirmDialogCancel" style="flex:1;background:var(--surface2);color:var(--muted)">Cancel</button>
+      <button class="btn" id="confirmDialogOk" style="flex:1">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ CUSTOM PROMPT DIALOG (replaces native window.prompt) ══ -->
+<div class="modal-overlay" id="promptDialog" style="z-index:12000">
+  <div class="modal-card" style="max-width:340px">
+    <div id="promptDialogIcon" style="font-size:28px;margin-bottom:8px;text-align:center"></div>
+    <div class="modal-title" id="promptDialogTitle" style="font-size:16px;margin-bottom:6px;text-align:center"></div>
+    <p id="promptDialogMsg" style="font-size:12.5px;color:var(--muted);margin-bottom:14px;line-height:1.5;text-align:center"></p>
+    <input type="text" id="promptDialogInput" style="margin-bottom:16px" autocomplete="off">
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="promptDialogCancel" style="flex:1;background:var(--surface2);color:var(--muted)">Cancel</button>
+      <button class="btn btn-accent" id="promptDialogOk" style="flex:1">Continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ NET WORTH EDITOR MODAL ══ -->
+<div class="modal-overlay" id="netWorthModal" onclick="if(event.target===this)closeNwEditor()">
+  <div class="modal-card" style="max-height:82vh;overflow-y:auto">
+    <div class="modal-title" style="font-size:14px"><i class="bi bi-bank2"></i> Edit Net Worth</div>
+    <div id="nwEditorBody"></div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button class="btn" style="flex:1;background:var(--surface2);color:var(--muted)" onclick="closeNwEditor()">Cancel</button>
+      <button class="btn btn-inc" style="flex:2" onclick="saveNetWorth()"><i class="bi bi-check-circle-fill"></i> Save</button>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

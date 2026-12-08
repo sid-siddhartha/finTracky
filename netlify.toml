@@ -1,0 +1,32 @@
+[build]
+  publish = "."
+
+# index.html and the service worker must always be revalidated so a new
+# deploy is picked up right away — never let the CDN/browser cache these.
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/manifest.json"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+# CSS/JS are unhashed filenames here, so cache them for a short window —
+# the service worker's stale-while-revalidate already handles instant
+# repeat loads, this just helps the very first uncached request too.
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600, must-revalidate"
+
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600, must-revalidate"
